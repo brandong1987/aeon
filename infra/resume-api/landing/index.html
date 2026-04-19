@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ResumeAPI — ATS Keyword Analyzer for Developers</title>
+  <meta name="description" content="A REST API that scores resumes against job descriptions, returns missing keywords, and gives ATS optimization recommendations. JSON in, insights out.">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0d0d;
+      --surface: #161616;
+      --border: #2a2a2a;
+      --text: #e8e8e8;
+      --muted: #888;
+      --accent: #6ee7b7;
+      --accent2: #818cf8;
+      --warn: #f59e0b;
+      --danger: #f87171;
+      --code-bg: #1a1a1a;
+      --radius: 8px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.6;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* ── Nav ───────────────────────────────── */
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 2rem;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      background: var(--bg);
+      z-index: 10;
+    }
+    .logo { font-weight: 700; font-size: 1.1rem; letter-spacing: -0.02em; }
+    .logo span { color: var(--accent); }
+    nav ul { list-style: none; display: flex; gap: 1.5rem; }
+    nav ul a { color: var(--muted); font-size: 0.9rem; }
+    nav ul a:hover { color: var(--text); text-decoration: none; }
+    .nav-cta {
+      background: var(--accent);
+      color: #000 !important;
+      padding: 0.4rem 1rem;
+      border-radius: var(--radius);
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+    .nav-cta:hover { opacity: 0.9; text-decoration: none !important; }
+
+    /* ── Sections ──────────────────────────── */
+    section { padding: 5rem 2rem; max-width: 900px; margin: 0 auto; }
+
+    /* ── Hero ──────────────────────────────── */
+    .hero { text-align: center; padding-top: 6rem; padding-bottom: 4rem; }
+    .badge {
+      display: inline-block;
+      background: rgba(110, 231, 183, 0.1);
+      color: var(--accent);
+      border: 1px solid rgba(110, 231, 183, 0.25);
+      border-radius: 99px;
+      padding: 0.3rem 0.9rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 1.5rem;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.2rem);
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.03em;
+      margin-bottom: 1.2rem;
+    }
+    h1 em { color: var(--accent); font-style: normal; }
+    .hero-sub {
+      color: var(--muted);
+      font-size: 1.15rem;
+      max-width: 540px;
+      margin: 0 auto 2.5rem;
+    }
+    .cta-group { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1.5rem;
+      border-radius: var(--radius);
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.85; text-decoration: none; }
+    .btn-primary { background: var(--accent); color: #000; }
+    .btn-secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    /* ── Code block ────────────────────────── */
+    .code-demo {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+      text-align: left;
+      font-family: "Fira Code", "Cascadia Code", "JetBrains Mono", monospace;
+      font-size: 0.82rem;
+      line-height: 1.7;
+      overflow-x: auto;
+      margin-top: 3rem;
+    }
+    .code-demo .comment { color: var(--muted); }
+    .code-demo .key { color: var(--accent2); }
+    .code-demo .val { color: var(--accent); }
+    .code-demo .str { color: #fcd34d; }
+    .code-demo .num { color: #fb923c; }
+
+    /* ── How it works ──────────────────────── */
+    h2 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 2.5rem;
+    }
+    .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1.5rem; }
+    .step {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+    }
+    .step-num {
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--accent);
+      opacity: 0.4;
+      line-height: 1;
+      margin-bottom: 0.75rem;
+    }
+    .step h3 { font-size: 1rem; margin-bottom: 0.4rem; }
+    .step p { color: var(--muted); font-size: 0.88rem; }
+
+    /* ── Response shape ────────────────────── */
+    .response-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    @media (max-width: 600px) { .response-grid { grid-template-columns: 1fr; } }
+    .field-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.25rem;
+    }
+    .field-name { font-family: monospace; color: var(--accent2); font-size: 0.85rem; }
+    .field-type { color: var(--muted); font-size: 0.78rem; margin-bottom: 0.3rem; }
+    .field-desc { font-size: 0.85rem; color: var(--muted); }
+
+    /* ── Pricing ───────────────────────────── */
+    .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; }
+    .plan {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+    }
+    .plan.featured {
+      border-color: var(--accent);
+      position: relative;
+    }
+    .plan-badge {
+      position: absolute;
+      top: -1px;
+      right: 1.5rem;
+      background: var(--accent);
+      color: #000;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 0.2rem 0.6rem;
+      border-radius: 0 0 4px 4px;
+    }
+    .plan-name { font-weight: 700; font-size: 1rem; margin-bottom: 0.5rem; }
+    .plan-price {
+      font-size: 2.2rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-bottom: 0.25rem;
+    }
+    .plan-price span { font-size: 1rem; font-weight: 400; color: var(--muted); }
+    .plan-calls { color: var(--muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
+    .plan-features { list-style: none; margin-bottom: 1.5rem; flex: 1; }
+    .plan-features li {
+      font-size: 0.88rem;
+      color: var(--muted);
+      padding: 0.3rem 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+    .plan-features li::before { content: "✓"; color: var(--accent); flex-shrink: 0; }
+    .plan-btn {
+      display: block;
+      text-align: center;
+      padding: 0.65rem 1rem;
+      border-radius: var(--radius);
+      font-weight: 600;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      color: var(--text);
+      transition: border-color 0.15s;
+    }
+    .plan-btn:hover { border-color: var(--accent); text-decoration: none; }
+    .plan.featured .plan-btn { background: var(--accent); color: #000; border-color: var(--accent); }
+
+    /* ── Registration form ─────────────────── */
+    #register { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .form-wrap { max-width: 480px; margin: 0 auto; text-align: center; }
+    .form-wrap p { color: var(--muted); margin-bottom: 1.5rem; }
+    .form-row { display: flex; gap: 0.75rem; }
+    .form-row input {
+      flex: 1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      padding: 0.65rem 1rem;
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    .form-row input:focus { border-color: var(--accent); }
+    .form-row button {
+      background: var(--accent);
+      color: #000;
+      border: none;
+      border-radius: var(--radius);
+      padding: 0.65rem 1.25rem;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .form-row button:hover { opacity: 0.9; }
+    #reg-result {
+      margin-top: 1rem;
+      font-size: 0.88rem;
+      min-height: 1.5rem;
+    }
+    #reg-result.success { color: var(--accent); }
+    #reg-result.error { color: var(--danger); }
+    .key-display {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.75rem 1rem;
+      font-family: monospace;
+      font-size: 0.85rem;
+      word-break: break-all;
+      margin-top: 0.75rem;
+      text-align: left;
+      color: var(--accent);
+    }
+
+    /* ── Footer ────────────────────────────── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 2rem;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">Resume<span>API</span></div>
+  <ul>
+    <li><a href="#how-it-works">How it works</a></li>
+    <li><a href="#pricing">Pricing</a></li>
+    <li><a href="#docs">Docs</a></li>
+    <li><a href="#register" class="nav-cta">Get API key</a></li>
+  </ul>
+</nav>
+
+<!-- ── HERO ───────────────────────────────────────────── -->
+<section class="hero">
+  <div class="badge">REST API · JSON · Serverless</div>
+  <h1>Resume scoring &amp;<br><em>ATS optimization</em><br>via API</h1>
+  <p class="hero-sub">
+    POST a job description and resume. Get back a match score, missing keywords,
+    and actionable recommendations — in milliseconds.
+  </p>
+  <div class="cta-group">
+    <a href="#register" class="btn btn-primary">Get free API key</a>
+    <a href="#docs" class="btn btn-secondary">View docs</a>
+  </div>
+
+  <div class="code-demo">
+<span class="comment"># One request, complete ATS analysis</span>
+curl -X POST https://api.resumeapi.dev/prod/analyze \
+  -H <span class="str">"X-API-Key: rka_your_key"</span> \
+  -H <span class="str">"Content-Type: application/json"</span> \
+  -d <span class="str">'{
+    "job_description": "Senior Python engineer, AWS, FastAPI...",
+    "resume_text": "5 years Python, built REST APIs, Django..."
+  }'</span>
+
+<span class="comment"># Response</span>
+{
+  <span class="key">"match_score"</span>: <span class="num">72</span>,
+  <span class="key">"ats_score"</span>: <span class="num">81</span>,
+  <span class="key">"matched_keywords"</span>: [<span class="str">"Python"</span>, <span class="str">"REST APIs"</span>],
+  <span class="key">"missing_keywords"</span>: [<span class="str">"AWS"</span>, <span class="str">"FastAPI"</span>, <span class="str">"Docker"</span>],
+  <span class="key">"recommendations"</span>: [<span class="str">"Add AWS certifications section"</span>, ...],
+  <span class="key">"summary"</span>: <span class="str">"Strong Python background but missing cloud keywords..."</span>
+}
+  </div>
+</section>
+
+<!-- ── HOW IT WORKS ───────────────────────────────────── -->
+<section id="how-it-works">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">01</div>
+      <h3>Send a POST request</h3>
+      <p>Pass the job description and resume text as JSON to <code>/analyze</code>.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">02</div>
+      <h3>Claude analyzes both</h3>
+      <p>Our AI extracts keywords, scores ATS compatibility, and finds gaps.</p>
+    </div>
+    <div class="step">
+      <div class="step-num">03</div>
+      <h3>Get structured JSON back</h3>
+      <p>Match score, missing keywords, strengths, and specific recommendations.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ── RESPONSE SHAPE ─────────────────────────────────── -->
+<section id="docs">
+  <h2>Response fields</h2>
+  <div class="response-grid">
+    <div class="field-card">
+      <div class="field-name">match_score</div>
+      <div class="field-type">integer · 0–100</div>
+      <div class="field-desc">Overall keyword + context match between resume and job description.</div>
+    </div>
+    <div class="field-card">
+      <div class="field-name">ats_score</div>
+      <div class="field-type">integer · 0–100</div>
+      <div class="field-desc">ATS compatibility: formatting, section headers, keyword density.</div>
+    </div>
+    <div class="field-card">
+      <div class="field-name">matched_keywords</div>
+      <div class="field-type">string[]</div>
+      <div class="field-desc">Skills and terms present in both the job description and resume.</div>
+    </div>
+    <div class="field-card">
+      <div class="field-name">missing_keywords</div>
+      <div class="field-type">string[]</div>
+      <div class="field-desc">High-priority keywords from the job description absent from the resume.</div>
+    </div>
+    <div class="field-card">
+      <div class="field-name">strengths</div>
+      <div class="field-type">string[]</div>
+      <div class="field-desc">What the resume does well for this specific role.</div>
+    </div>
+    <div class="field-card">
+      <div class="field-name">recommendations</div>
+      <div class="field-type">string[]</div>
+      <div class="field-desc">3–5 specific, actionable edits to improve the score.</div>
+    </div>
+  </div>
+
+  <br>
+  <div class="code-demo" style="margin-top:0">
+<span class="comment"># Register (free plan)</span>
+POST /register
+{ <span class="key">"email"</span>: <span class="str">"you@example.com"</span> }
+
+<span class="comment"># Analyze</span>
+POST /analyze
+Headers: <span class="key">X-API-Key</span>: <span class="str">rka_...</span>
+Body: { <span class="key">"job_description"</span>: <span class="str">"..."</span>, <span class="key">"resume_text"</span>: <span class="str">"..."</span> }
+
+<span class="comment"># Rate limits returned in every response</span>
+<span class="key">"meta"</span>: { <span class="key">"plan"</span>: <span class="str">"free"</span>, <span class="key">"calls_used"</span>: <span class="num">3</span>, <span class="key">"calls_limit"</span>: <span class="num">50</span> }
+  </div>
+</section>
+
+<!-- ── PRICING ────────────────────────────────────────── -->
+<section id="pricing">
+  <h2>Pricing</h2>
+  <div class="plans">
+    <div class="plan">
+      <div class="plan-name">Free</div>
+      <div class="plan-price">$0 <span>/mo</span></div>
+      <div class="plan-calls">50 calls / month</div>
+      <ul class="plan-features">
+        <li>Full JSON response</li>
+        <li>All response fields</li>
+        <li>No credit card required</li>
+      </ul>
+      <a href="#register" class="plan-btn">Get started</a>
+    </div>
+
+    <div class="plan featured">
+      <div class="plan-badge">Popular</div>
+      <div class="plan-name">Pro</div>
+      <div class="plan-price">$9.99 <span>/mo</span></div>
+      <div class="plan-calls">500 calls / month</div>
+      <ul class="plan-features">
+        <li>Full JSON response</li>
+        <li>All response fields</li>
+        <li>Priority processing</li>
+        <li>Email support</li>
+      </ul>
+      <a href="https://buy.stripe.com/pro_placeholder" class="plan-btn" id="pro-btn">Subscribe</a>
+    </div>
+
+    <div class="plan">
+      <div class="plan-name">Business</div>
+      <div class="plan-price">$29.99 <span>/mo</span></div>
+      <div class="plan-calls">Unlimited calls</div>
+      <ul class="plan-features">
+        <li>Full JSON response</li>
+        <li>All response fields</li>
+        <li>Priority processing</li>
+        <li>SLA guarantee</li>
+        <li>White-label rights</li>
+      </ul>
+      <a href="https://buy.stripe.com/business_placeholder" class="plan-btn" id="biz-btn">Subscribe</a>
+    </div>
+  </div>
+</section>
+
+<!-- ── FREE KEY REGISTRATION ─────────────────────────── -->
+<section id="register">
+  <div class="form-wrap">
+    <h2>Get your free API key</h2>
+    <p>50 calls/month. No credit card. Takes 5 seconds.</p>
+    <div class="form-row">
+      <input type="email" id="email-input" placeholder="you@example.com" autocomplete="email">
+      <button onclick="register()">Get key</button>
+    </div>
+    <div id="reg-result"></div>
+  </div>
+</section>
+
+<footer>
+  ResumeAPI · Built on AWS Lambda &amp; Claude · <a href="mailto:hello@resumeapi.dev">hello@resumeapi.dev</a>
+</footer>
+
+<script>
+  const API_BASE = "https://api.resumeapi.dev/prod";
+
+  async function register() {
+    const email = document.getElementById("email-input").value.trim();
+    const result = document.getElementById("reg-result");
+
+    if (!email) {
+      result.textContent = "Please enter your email address.";
+      result.className = "error";
+      return;
+    }
+
+    result.textContent = "Creating your API key...";
+    result.className = "";
+
+    try {
+      const resp = await fetch(`${API_BASE}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await resp.json();
+
+      if (resp.ok) {
+        result.className = "success";
+        result.innerHTML = `
+          Your API key (save this — it won't be shown again):<br>
+          <div class="key-display">${data.api_key}</div>
+          <small style="color:var(--muted)">${data.message}</small>
+        `;
+        document.getElementById("email-input").value = "";
+      } else {
+        result.textContent = data.error || "Something went wrong.";
+        result.className = "error";
+      }
+    } catch (e) {
+      result.textContent = "Network error. Please try again.";
+      result.className = "error";
+    }
+  }
+
+  document.getElementById("email-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") register();
+  });
+</script>
+
+</body>
+</html>

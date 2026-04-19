@@ -77,6 +77,11 @@ skills:
   autoresearch: { enabled: false, schedule: "workflow_dispatch", var: "" } # on-demand — set var to skill name to evolve
   create-skill: { enabled: false, schedule: "workflow_dispatch", var: "" } # one-shot skill creator — set var to a description prompt
 
+  # --- Resume API micro-SaaS ---
+  resume-api-deploy: { enabled: false, schedule: "workflow_dispatch", var: "deploy" } # on-demand — var: deploy | update-lambda | upload-landing | status
+  resume-api-monitor: { enabled: true, schedule: "*/30 * * * *", model: "claude-haiku-4-5-20251001" } # every 30 min — CloudWatch health check
+  resume-api-report: { enabled: true, schedule: "0 9 * * 1", model: "claude-haiku-4-5-20251001" } # weekly Monday 9 AM UTC — revenue + usage report
+
   # --- X / social (5 PM UTC) ---
   fetch-tweets: { enabled: false, schedule: "0 17 * * *" }
   refresh-x: { enabled: false, schedule: "0 17 * * *" }

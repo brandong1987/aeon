@@ -1,0 +1,222 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Resume Keyword Analyzer API — serverless micro-SaaS on AWS
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        KEYS_TABLE: !Ref ApiKeysTable
+
+Parameters:
+  AnthropicApiKey:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /resume-api/anthropic-api-key
+
+  StripeSecretKey:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /resume-api/stripe-secret-key
+
+  StripeWebhookSecret:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /resume-api/stripe-webhook-secret
+
+  StripePricePro:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /resume-api/stripe-price-pro
+
+  StripePriceBusiness:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /resume-api/stripe-price-business
+
+Resources:
+
+  # ── DynamoDB ────────────────────────────────────────────────────────────────
+
+  ApiKeysTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: resume-api-keys
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: api_key
+          AttributeType: S
+      KeySchema:
+        - AttributeName: api_key
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: customer-index
+          KeySchema:
+            - AttributeName: api_key
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  # ── Lambda functions ─────────────────────────────────────────────────────────
+
+  AnalyzeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: resume-api-analyze
+      CodeUri: src/
+      Handler: analyze.handler
+      Environment:
+        Variables:
+          ANTHROPIC_API_KEY: !Ref AnthropicApiKey
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ApiKeysTable
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            Path: /analyze
+            Method: POST
+            ApiId: !Ref HttpApi
+        Options:
+          Type: HttpApi
+          Properties:
+            Path: /analyze
+            Method: OPTIONS
+            ApiId: !Ref HttpApi
+
+  RegisterFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: resume-api-register
+      CodeUri: src/
+      Handler: register.handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ApiKeysTable
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            Path: /register
+            Method: POST
+            ApiId: !Ref HttpApi
+
+  WebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: resume-api-webhook
+      CodeUri: src/
+      Handler: webhook.handler
+      Environment:
+        Variables:
+          STRIPE_SECRET_KEY: !Ref StripeSecretKey
+          STRIPE_WEBHOOK_SECRET: !Ref StripeWebhookSecret
+          STRIPE_PRICE_PRO: !Ref StripePricePro
+          STRIPE_PRICE_BUSINESS: !Ref StripePriceBusiness
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ApiKeysTable
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            Path: /webhook/stripe
+            Method: POST
+            ApiId: !Ref HttpApi
+
+  # ── API Gateway HTTP API ─────────────────────────────────────────────────────
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowHeaders:
+          - Content-Type
+          - X-API-Key
+        AllowMethods:
+          - POST
+          - OPTIONS
+
+  # ── S3 landing page bucket ───────────────────────────────────────────────────
+
+  LandingBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "resume-api-landing-${AWS::AccountId}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+
+  LandingBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LandingBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${LandingBucket.Arn}/*"
+
+  # ── CloudFront ───────────────────────────────────────────────────────────────
+
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: LandingS3
+            DomainName: !Sub "${LandingBucket}.s3-website-${AWS::Region}.amazonaws.com"
+            CustomOriginConfig:
+              HTTPPort: 80
+              OriginProtocolPolicy: http-only
+        DefaultCacheBehavior:
+          TargetOriginId: LandingS3
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        PriceClass: PriceClass_100
+
+  # ── CloudWatch alarms ────────────────────────────────────────────────────────
+
+  AnalyzeErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: resume-api-analyze-errors
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AnalyzeFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTP API endpoint
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
+
+  LandingBucketName:
+    Description: S3 bucket for landing page
+    Value: !Ref LandingBucket
+
+  CloudFrontUrl:
+    Description: CloudFront distribution URL
+    Value: !Sub "https://${CloudFrontDistribution.DomainName}"
+
+  ApiKeysTableName:
+    Description: DynamoDB table
+    Value: !Ref ApiKeysTable
